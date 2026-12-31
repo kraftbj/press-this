@@ -90,6 +90,11 @@ add_action( 'wp_ajax_press-this-plugin-add-category', 'wp_ajax_press_this_plugin
 add_action( 'wp_ajax_press_this_service_worker', 'press_this_ajax_service_worker' );
 add_action( 'wp_ajax_nopriv_press_this_service_worker', 'press_this_ajax_service_worker' );
 
+// Let the installed app open from a stored copy and fill in its data afterwards.
+add_action( 'wp_ajax_press_this_app_shell', 'press_this_ajax_app_shell' );
+add_action( 'wp_ajax_press_this_bootstrap', 'press_this_ajax_bootstrap' );
+add_action( 'wp_ajax_nopriv_press_this_bootstrap', 'press_this_ajax_bootstrap_logged_out' );
+
 // Register REST API routes.
 add_action( 'rest_api_init', 'press_this_register_rest_routes' );
 
@@ -1087,6 +1092,116 @@ function press_this_get_service_worker_scope() {
 }
 
 /**
+ * Get the service worker settings the app needs.
+ *
+ * @since NEXT
+ *
+ * @return array Settings.
+ */
+function press_this_get_service_worker_settings() {
+	return array(
+		'enabled'     => press_this_is_web_app_enabled(),
+		'url'         => press_this_get_service_worker_url(),
+		'scope'       => press_this_get_service_worker_scope(),
+		// Sites in a subdirectory multisite network share storage, so include the path.
+		'cachePrefix' => 'press-this:' . press_this_get_service_worker_scope() . ':',
+	);
+}
+
+/**
+ * Check if the installed app may open from a copy stored on the device.
+ *
+ * @since NEXT
+ *
+ * @return bool True if it may, false if it always has to load from the server.
+ */
+function press_this_is_instant_launch_enabled() {
+	require_once __DIR__ . '/class-wp-press-this-plugin.php';
+	$press_this = new WP_Press_This_Plugin();
+
+	// Blocks from plugins need scripts that the stored copy doesn't have.
+	$custom_blocks = array_filter(
+		(array) $press_this->get_allowed_blocks(),
+		function ( $block ) {
+			return 0 !== strpos( $block, 'core/' );
+		}
+	);
+
+	/**
+	 * Filters whether the installed app opens from a copy stored on the device.
+	 *
+	 * The stored copy opens without waiting for the network and then gets the
+	 * rest of its data from the site. It doesn't run the wp-admin hooks that
+	 * plugins use to add scripts and markup to the page, so turn this off if
+	 * Press This depends on those.
+	 *
+	 * @since NEXT
+	 *
+	 * @param bool $enabled Whether to open from a stored copy. Default true, or
+	 *                      false when blocks from outside core are allowed.
+	 */
+	return (bool) apply_filters( 'press_this_enable_instant_launch', empty( $custom_blocks ) );
+}
+
+/**
+ * Get the app shell and what the service worker needs to store it.
+ *
+ * @since NEXT
+ *
+ * @return array|null {
+ *     App shell, or null if the app has to load from the server.
+ *
+ *     @type string   $html    Page HTML.
+ *     @type string   $version Changes whenever the page or its files change.
+ *     @type string[] $assets  URLs of the page's scripts and styles.
+ * }
+ */
+function press_this_get_app_shell() {
+	if ( ! press_this_is_instant_launch_enabled() ) {
+		return null;
+	}
+
+	$press_this = new WP_Press_This_Plugin();
+	$html       = $press_this->get_app_shell();
+	$admin      = wp_parse_url( admin_url() );
+	$assets     = array();
+	$tags       = new WP_HTML_Tag_Processor( $html );
+
+	while ( $tags->next_tag() ) {
+		if ( 'SCRIPT' === $tags->get_tag() ) {
+			$url = $tags->get_attribute( 'src' );
+		} elseif ( 'LINK' === $tags->get_tag() && 'stylesheet' === $tags->get_attribute( 'rel' ) ) {
+			$url = $tags->get_attribute( 'href' );
+		} else {
+			continue;
+		}
+
+		if ( ! is_string( $url ) ) {
+			continue;
+		}
+
+		// A file on another host, such as a CDN, can't be stored reliably. Without
+		// all of its files, the stored page could stall just like the live one.
+		$url   = WP_Http::make_absolute_url( $url, admin_url() );
+		$parts = wp_parse_url( $url );
+		foreach ( array( 'scheme', 'host', 'port' ) as $part ) {
+			if ( ( isset( $parts[ $part ] ) ? $parts[ $part ] : '' ) !== ( isset( $admin[ $part ] ) ? $admin[ $part ] : '' ) ) {
+				return null;
+			}
+		}
+
+		$assets[] = $url;
+	}
+
+	return array(
+		'html'    => $html,
+		// Core prints the current time in the settings of its 'utils' script.
+		'version' => md5( PRESS_THIS__VERSION . preg_replace( '/"time":"\d+"/', '', $html ) ),
+		'assets'  => array_values( array_unique( $assets ) ),
+	);
+}
+
+/**
  * Get the source of the web app's service worker.
  *
  * Browsers reinstall the worker whenever this changes, so it must be the same
@@ -1097,20 +1212,35 @@ function press_this_get_service_worker_scope() {
  * @return string JavaScript source.
  */
 function press_this_get_service_worker_script() {
-	if ( ! press_this_is_web_app_enabled() ) {
+	$settings = press_this_get_service_worker_settings();
+
+	if ( ! $settings['enabled'] ) {
 		// Replaces a worker that is already installed with one that removes itself.
-		return "self.addEventListener( 'install', () => self.skipWaiting() );\n"
-			. "self.addEventListener( 'activate', ( event ) => event.waitUntil( self.registration.unregister() ) );\n";
+		return 'const cachePrefix = ' . wp_json_encode( $settings['cachePrefix'] ) . ";\n"
+			. "self.addEventListener( 'install', () => self.skipWaiting() );\n"
+			. "self.addEventListener( 'activate', ( event ) => event.waitUntil( ( async () => {\n"
+			. "	const names = await caches.keys();\n"
+			. "	await Promise.all( names.filter( ( name ) => name.startsWith( cachePrefix ) ).map( ( name ) => caches.delete( name ) ) );\n"
+			. "	await self.registration.unregister();\n"
+			. "} )() ) );\n";
 	}
+
+	$shell = press_this_get_app_shell();
 
 	ob_start();
 	include __DIR__ . '/includes/offline-page.php';
 	$offline_html = ob_get_clean();
 
 	$config = array(
-		'path'        => press_this_get_service_worker_scope(),
+		'path'        => $settings['scope'],
 		'timeout'     => 8000,
 		'offlineHtml' => $offline_html,
+		'cachePrefix' => $settings['cachePrefix'],
+		'shell'       => $shell ? array(
+			'url'     => admin_url( 'admin-ajax.php?action=press_this_app_shell' ),
+			'version' => $shell['version'],
+			'assets'  => $shell['assets'],
+		) : null,
 	);
 
 	return 'const pressThisWorker = ' . wp_json_encode( $config ) . ";\n"
@@ -1119,11 +1249,101 @@ function press_this_get_service_worker_script() {
 }
 
 /**
+ * Check if the current user can use Press This.
+ *
+ * Same check as wp-admin/press-this.php in core.
+ *
+ * @since NEXT
+ *
+ * @return bool True if the user can create posts.
+ */
+function press_this_current_user_can_press() {
+	return current_user_can( 'edit_posts' ) && current_user_can( get_post_type_object( 'post' )->cap->create_posts );
+}
+
+/**
+ * Ajax handler that serves the app shell to the service worker.
+ *
+ * @since NEXT
+ */
+function press_this_ajax_app_shell() {
+	$shell = press_this_is_web_app_enabled() && press_this_current_user_can_press() ? press_this_get_app_shell() : null;
+
+	if ( ! $shell ) {
+		wp_die( '', '', array( 'response' => 403 ) );
+	}
+
+	if ( ! headers_sent() ) {
+		header( 'X-Press-This-Shell: ' . $shell['version'] );
+	}
+
+	echo $shell['html']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the template.
+	wp_die( '', '', array( 'response' => 200 ) );
+}
+
+/**
+ * Ajax handler that gives an app opened from the app shell the rest of its data.
+ *
+ * Creates the draft, as loading the full page does. There is no nonce to check
+ * because the app shell can't hold one, and other sites can't read the response.
+ *
+ * @since NEXT
+ */
+function press_this_ajax_bootstrap() {
+	if ( ! press_this_current_user_can_press() ) {
+		wp_send_json_error(
+			array(
+				'code'    => 'forbidden',
+				'message' => __( 'Sorry, you are not allowed to create posts as this user.', 'press-this' ),
+			),
+			403
+		);
+	}
+
+	require_once __DIR__ . '/class-wp-press-this-plugin.php';
+	$press_this = new WP_Press_This_Plugin();
+	$app_data   = $press_this->get_app_data( $press_this->merge_or_fetch_data(), false );
+
+	wp_send_json_success(
+		array(
+			'appData'     => $app_data,
+			'mediaNonces' => array(
+				'upload'                 => wp_create_nonce( 'media-form' ),
+				'sendToEditor'           => wp_create_nonce( 'media-send-to-editor' ),
+				'setAttachmentThumbnail' => wp_create_nonce( 'set-attachment-thumbnail' ),
+			),
+		)
+	);
+}
+
+/**
+ * Ajax handler that tells an app opened from the app shell to log in.
+ *
+ * @since NEXT
+ */
+function press_this_ajax_bootstrap_logged_out() {
+	wp_send_json_error(
+		array(
+			'code'     => 'logged_out',
+			// Shows a confirmation instead of opening the dashboard.
+			'loginUrl' => add_query_arg( 'interim-login', '1', wp_login_url() ),
+		),
+		401
+	);
+}
+
+/**
  * Ajax handler that serves the web app's service worker.
  *
  * @since NEXT
  */
 function press_this_ajax_service_worker() {
+	// The script depends on the user's language. An error makes the browser keep the
+	// worker it has, instead of switching languages whenever the user is logged out.
+	if ( press_this_is_web_app_enabled() && ! press_this_current_user_can_press() ) {
+		wp_die( '', '', array( 'response' => 403 ) );
+	}
+
 	if ( ! headers_sent() ) {
 		header( 'Content-Type: text/javascript; charset=utf-8' );
 	}

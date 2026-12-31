@@ -12,6 +12,8 @@ export {
 	filterAllowedBlocks,
 } from './use-editor-setup';
 
+export { default as useAppData } from './use-app-data';
+
 export {
 	default as usePostFormatSuggestion,
 	suggestPostFormat,

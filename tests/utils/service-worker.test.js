@@ -34,6 +34,15 @@ describe( 'syncServiceWorker', () => {
 		expect( container.register ).toHaveBeenCalledWith( url, { scope } );
 	} );
 
+	test( 'checks for a new version of an active worker', async () => {
+		const update = vi.fn();
+		container.register.mockResolvedValue( { active: {}, update } );
+
+		await syncServiceWorker( { enabled: true, url, scope } );
+
+		expect( update ).toHaveBeenCalled();
+	} );
+
 	test( 'does not register the worker in a normal browser tab', async () => {
 		window.navigator.standalone = false;
 
@@ -53,6 +62,23 @@ describe( 'syncServiceWorker', () => {
 
 		expect( unregister ).toHaveBeenCalled();
 		expect( container.register ).not.toHaveBeenCalled();
+	} );
+
+	test( 'deletes only its own stored copies when web app support is off', async () => {
+		const caches = {
+			keys: vi.fn( async () => [ 'press-this:/a:1', 'press-this:/b:1' ] ),
+			delete: vi.fn(),
+		};
+		vi.stubGlobal( 'caches', caches );
+
+		await syncServiceWorker( {
+			enabled: false,
+			url,
+			scope,
+			cachePrefix: 'press-this:/a:',
+		} );
+
+		expect( caches.delete.mock.calls ).toEqual( [ [ 'press-this:/a:1' ] ] );
 	} );
 
 	test( "leaves another plugin's worker alone", async () => {

@@ -47,6 +47,7 @@ vi.mock( '@wordpress/i18n', () => ( {
 // Heavy children — stub so App renders without pulling the editor stack.
 vi.mock( '../../src/components/Header', () => ( { default: () => null } ) );
 vi.mock( '../../src/components/PressThisEditor', () => ( { default: () => null } ) );
+vi.mock( '../../src/components/ConnectionNotice', () => ( { default: () => null } ) );
 
 // processScrapedData only calls buildSuggestedContentFromMetadata from this
 // module — stub it so we don't pull in the HTML parser graph just to assert

@@ -36,5 +36,8 @@ domReady( () => {
 		);
 	}
 
-	syncServiceWorker( window.pressThisData?.serviceWorker );
+	// The app shell's settings can be outdated. useAppData() does this once it has new ones.
+	if ( ! window.pressThisData?.isShell ) {
+		syncServiceWorker( window.pressThisData?.serviceWorker );
+	}
 } );

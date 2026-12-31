@@ -118,6 +118,14 @@ Turn off installing Press This as a web app on phones and desktops. Enabled by d
 add_filter( 'press_this_enable_web_app', '__return_false' );
 `
 
+**press_this_enable_instant_launch**
+
+The installed app opens from a copy of the editor stored on the device, and then loads its data from the site. Scripts that plugins add to the Press This page don't run in that copy, so turn this off if you depend on them. Enabled by default, unless blocks from outside core are allowed.
+
+`
+add_filter( 'press_this_enable_instant_launch', '__return_false' );
+`
+
 **press_this_web_app_name**
 
 Change the name of the installed web app. By default the full name is "Press This: Site Name" and the home screen label is the site name.

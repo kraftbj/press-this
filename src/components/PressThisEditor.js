@@ -402,6 +402,14 @@ export default function PressThisEditor( {
 	// State for dynamic categories list (can be updated when new categories are added).
 	const [ categories, setCategories ] = useState( initialCategories );
 
+	// These arrive later when the app opened without waiting for the site.
+	// Neither can be changed by the user before that.
+	useEffect( () => setPostFormat( initialFormat ), [ initialFormat ] );
+	useEffect(
+		() => setCategories( initialCategories ),
+		[ initialCategories ]
+	);
+
 	// State for tag suggestions (autocomplete).
 	const [ tagSuggestions, setTagSuggestions ] = useState( [] );
 	const [ isLoadingTags, setIsLoadingTags ] = useState( false );
@@ -529,9 +537,11 @@ export default function PressThisEditor( {
 
 		// Parse and append the scraped content blocks (with undo level).
 		if ( pendingScrape.content ) {
-			const newBlocks = filterScrapedBlocks(
-				parse( pendingScrape.content )
-			);
+			const parsedBlocks = parse( pendingScrape.content );
+			// Content that the site itself suggests may use any block.
+			const newBlocks = pendingScrape.isTrusted
+				? parsedBlocks
+				: filterScrapedBlocks( parsedBlocks );
 			undoStackRef.current = [
 				...undoStackRef.current,
 				blocksRef.current,

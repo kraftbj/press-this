@@ -18,16 +18,9 @@ import { __ } from '@wordpress/i18n';
  */
 import Header from './components/Header';
 import PressThisEditor from './components/PressThisEditor';
+import ConnectionNotice from './components/ConnectionNotice';
+import useAppData from './hooks/use-app-data';
 import { buildSuggestedContentFromMetadata } from './utils';
-
-/**
- * Get initial data from PHP.
- *
- * @return {Object} Press This data from window.pressThisData.
- */
-function getInitialData() {
-	return window.pressThisData || {};
-}
 
 /**
  * Main App component.
@@ -35,7 +28,7 @@ function getInitialData() {
  * @return {JSX.Element} The App component.
  */
 export default function App() {
-	const data = useMemo( () => getInitialData(), [] );
+	const { data, status, loginUrl, suggestion, retry } = useAppData();
 
 	// State for pending scraped content to append.
 	const [ pendingScrape, setPendingScrape ] = useState( null );
@@ -52,6 +45,20 @@ export default function App() {
 		() => data.postStatus || ''
 	);
 	const [ postDate, setPostDate ] = useState( () => data.postDate || '' );
+
+	// Fill in what the site sent after the app opened without waiting for it.
+	useEffect( () => {
+		if ( ! suggestion ) {
+			return;
+		}
+
+		setPostStatus( data.postStatus || '' );
+		setPostDate( data.postDate || '' );
+
+		if ( suggestion.title || suggestion.content ) {
+			setPendingScrape( { ...suggestion, isTrusted: true } );
+		}
+	}, [ suggestion, data.postStatus, data.postDate ] );
 
 	// Build initial post object for editor.
 	const post = useMemo(
@@ -412,6 +419,7 @@ export default function App() {
 				onSave={ saveState.handleSave }
 				isSaving={ saveState.isSaving }
 				publishLabel={ saveState.publishLabel }
+				isReady={ status === 'ready' }
 				onUndo={ undoHandler }
 				onRedo={ redoHandler }
 				hasUndo={ hasUndo }
@@ -420,6 +428,12 @@ export default function App() {
 				timezone={ data.timezone }
 				postStatus={ postStatus }
 				postDate={ postDate }
+			/>
+
+			<ConnectionNotice
+				status={ status }
+				loginUrl={ loginUrl }
+				onRetry={ retry }
 			/>
 
 			<div className="press-this-app__body">

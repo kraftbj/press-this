@@ -1450,35 +1450,47 @@ class WP_Press_This_Plugin {
 	}
 
 	/**
-	 * Serves the app's base HTML - minimal shell for React app.
+	 * Get the URL used by the site name link in the header.
 	 *
-	 * All UI is rendered by React. PHP only provides:
-	 * - HTML document shell
-	 * - Initial data via window.pressThisData
-	 * - Asset enqueueing
+	 * @since NEXT
 	 *
-	 * @since 1.0.0
-	 * @since 2.0.1 Converted to minimal shell with Gutenberg block editor - all UI rendered by React.
-	 *
-	 * @global WP_Locale $wp_locale
+	 * @return string URL.
 	 */
-	public function html() {
+	private function get_site_link_url() {
+		/**
+		 * Filters the URL used by the site name link in the Press This header.
+		 *
+		 * Defaults to the admin dashboard so users have an easy way back
+		 * to wp-admin. The "View Site" menu item keeps using the front-end URL.
+		 *
+		 * @since 2.1.1
+		 *
+		 * @param string $site_link_url URL for the header site name link. Default admin URL.
+		 */
+		$site_link_url = apply_filters( 'press_this_site_link_url', admin_url() );
+		$site_link_url = is_string( $site_link_url ) ? esc_url_raw( $site_link_url ) : '';
+
+		return '' === $site_link_url ? admin_url() : $site_link_url;
+	}
+
+	/**
+	 * Create the draft and gather the data the React app needs.
+	 *
+	 * @since NEXT
+	 *
+	 * @param array $data            Data from merge_or_fetch_data().
+	 * @param bool  $is_post_request Whether the bookmarklet submitted the data.
+	 * @return array Data for `window.pressThisData`.
+	 */
+	public function get_app_data( $data, $is_post_request ) {
 		// phpcs:disable WordPress.Security.NonceVerification.Missing, WordPress.Security.NonceVerification.Recommended -- Bookmarklet data from external sites cannot include nonces.
-		global $wp_locale;
-
-		$wp_version = get_bloginfo( 'version' );
-
-		// Get data, new (POST) and old (GET).
-		$data = $this->merge_or_fetch_data();
-
 		// Only generate content from PHP if:
 		// 1. It's a POST request (bookmarklet submitted data), OR
 		// 2. Proxy is disabled (can't auto-scan, so use GET params as fallback), OR
 		// 3. Selection was provided via GET (cross-protocol bookmarklet)
 		// For GET requests with proxy enabled and no selection, JavaScript will auto-scan.
-		$is_post_request   = 'POST' === $_SERVER['REQUEST_METHOD'];
 		$proxy_enabled     = press_this_is_proxy_enabled();
-		$has_get_selection = ! empty( $data['s'] ) && 'GET' === $_SERVER['REQUEST_METHOD'];
+		$has_get_selection = ! empty( $data['s'] ) && ! $is_post_request;
 
 		if ( $is_post_request || ! $proxy_enabled || $has_get_selection ) {
 			$post_title   = $this->get_suggested_title( $data );
@@ -1559,25 +1571,8 @@ class WP_Press_This_Plugin {
 			}
 		}
 
-		/**
-		 * Filters the URL used by the site name link in the Press This header.
-		 *
-		 * Defaults to the admin dashboard so users have an easy way back
-		 * to wp-admin. The "View Site" menu item keeps using the front-end URL.
-		 *
-		 * @since 2.1.1
-		 *
-		 * @param string $site_link_url URL for the header site name link. Default admin URL.
-		 */
-		$site_link_url = apply_filters( 'press_this_site_link_url', admin_url() );
-		$site_link_url = is_string( $site_link_url ) ? esc_url_raw( $site_link_url ) : '';
-
-		if ( '' === $site_link_url ) {
-			$site_link_url = admin_url();
-		}
-
 		// Comprehensive data object for React app.
-		$press_this_data = array(
+		return array(
 			// Post data.
 			'postId'              => $post_ID,
 			'title'               => $post_title,
@@ -1596,7 +1591,7 @@ class WP_Press_This_Plugin {
 			// Decode HTML entities for proper display (e.g., &#8211; to –).
 			'siteName'            => html_entity_decode( get_bloginfo( 'name', 'display' ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ),
 			'siteUrl'             => home_url( '/' ),
-			'adminUrl'            => $site_link_url,
+			'adminUrl'            => $this->get_site_link_url(),
 			'ajaxUrl'             => admin_url( 'admin-ajax.php' ),
 			'restUrl'             => rest_url( 'press-this/v1/' ),
 			'restNonce'           => wp_create_nonce( 'wp_rest' ),
@@ -1641,7 +1636,7 @@ class WP_Press_This_Plugin {
 			// Bookmarklet version info.
 			// Only set bookmarkletVersion if we have actual POST data from bookmarklet.
 			// The 'v' param in GET URL alone doesn't mean content was provided.
-			'bookmarkletVersion'  => ! empty( $_POST['pt_version'] ) || ( ! empty( $data['v'] ) && 'POST' === $_SERVER['REQUEST_METHOD'] ) ? $data['v'] : '',
+			'bookmarkletVersion'  => ! empty( $_POST['pt_version'] ) || ( ! empty( $data['v'] ) && $is_post_request ) ? $data['v'] : '',
 			'isLegacyBookmarklet' => $is_legacy_bookmarklet,
 			'currentVersion'      => self::VERSION,
 
@@ -1665,12 +1660,37 @@ class WP_Press_This_Plugin {
 			'windowNameMode'      => $this->window_name_mode,
 
 			// Service worker for the installed app.
-			'serviceWorker'       => array(
-				'enabled' => press_this_is_web_app_enabled(),
-				'url'     => press_this_get_service_worker_url(),
-				'scope'   => press_this_get_service_worker_scope(),
-			),
+			'serviceWorker'       => press_this_get_service_worker_settings(),
 		);
+		// phpcs:enable WordPress.Security.NonceVerification.Missing, WordPress.Security.NonceVerification.Recommended
+	}
+
+	/**
+	 * Serves the app's base HTML - minimal shell for React app.
+	 *
+	 * All UI is rendered by React. PHP only provides:
+	 * - HTML document shell
+	 * - Initial data via window.pressThisData
+	 * - Asset enqueueing
+	 *
+	 * @since 1.0.0
+	 * @since 2.0.1 Converted to minimal shell with Gutenberg block editor - all UI rendered by React.
+	 *
+	 * @global WP_Locale $wp_locale
+	 */
+	public function html() {
+		// phpcs:disable WordPress.Security.NonceVerification.Missing, WordPress.Security.NonceVerification.Recommended -- Bookmarklet data from external sites cannot include nonces.
+		global $wp_locale;
+
+		$wp_version = get_bloginfo( 'version' );
+
+		// Get data, new (POST) and old (GET).
+		$data = $this->merge_or_fetch_data();
+
+		$press_this_data = $this->get_app_data( $data, 'POST' === $_SERVER['REQUEST_METHOD'] );
+		$post_ID         = $press_this_data['postId'];
+		$post_title      = $press_this_data['title'];
+		$post_content    = $press_this_data['content'];
 
 		if ( ! headers_sent() ) {
 			header( 'Content-Type: ' . get_option( 'html_type' ) . '; charset=' . get_option( 'blog_charset' ) );
@@ -1682,13 +1702,7 @@ class WP_Press_This_Plugin {
 <head>
 	<meta http-equiv="Content-Type" content="<?php echo esc_attr( get_bloginfo( 'html_type' ) ); ?>; charset=<?php echo esc_attr( get_option( 'blog_charset' ) ); ?>" />
 	<meta name="viewport" content="width=device-width, initial-scale=1">
-		<?php if ( press_this_is_web_app_enabled() ) : ?>
-	<meta name="mobile-web-app-capable" content="yes">
-	<meta name="apple-mobile-web-app-capable" content="yes">
-	<meta name="apple-mobile-web-app-status-bar-style" content="default">
-	<meta name="apple-mobile-web-app-title" content="<?php echo esc_attr( press_this_get_web_app_name( 'short' ) ); ?>">
-	<link rel="manifest" href="<?php echo esc_url( rest_url( 'press-this/v1/manifest' ) ); ?>">
-		<?php endif; ?>
+		<?php include __DIR__ . '/includes/web-app-tags.php'; ?>
 	<meta name="theme-color" content="#2271b1">
 	<link rel="apple-touch-icon" href="<?php echo esc_url( plugins_url( 'assets/icon-180.png', __FILE__ ) ); ?>">
 	<title><?php esc_html_e( 'Press This!', 'press-this' ); ?></title>
@@ -1779,6 +1793,77 @@ class WP_Press_This_Plugin {
 </html>
 		<?php
 		// phpcs:enable WordPress.Security.NonceVerification.Missing, WordPress.Security.NonceVerification.Recommended
+	}
+
+	/**
+	 * Get the app shell: the editor page without any post or user data.
+	 *
+	 * The service worker keeps a copy so that the installed app can open without
+	 * waiting for the network. The app then gets the rest of its data from
+	 * press_this_ajax_bootstrap().
+	 *
+	 * The result is the same for every user with the same language, and doesn't
+	 * change between requests, apart from a timestamp. Because of that, the
+	 * wp-admin hooks that let plugins add to the page don't run here.
+	 *
+	 * @since NEXT
+	 *
+	 * @return string HTML.
+	 */
+	public function get_app_shell() {
+		$user_id    = get_current_user_id();
+		$cookies    = $_COOKIE;
+		$scripts    = isset( $GLOBALS['wp_scripts'] ) ? $GLOBALS['wp_scripts'] : null;
+		$styles     = isset( $GLOBALS['wp_styles'] ) ? $GLOBALS['wp_styles'] : null;
+		$switched   = switch_to_locale( determine_locale() );
+		$nonce_life = function () {
+			return PHP_INT_MAX;
+		};
+
+		// Core's scripts print nonces for the current user, session and time. Render as
+		// nobody, at no particular time, so that the shell holds only placeholders.
+		$_COOKIE = array();
+		wp_set_current_user( 0 );
+		add_filter( 'nonce_life', $nonce_life, PHP_INT_MAX );
+		$GLOBALS['wp_scripts'] = null; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Restored below.
+		$GLOBALS['wp_styles']  = null; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Restored below.
+
+		// Used by the template.
+		$press_this_shell_data = array( // phpcs:ignore VariableAnalysis.CodeAnalysis.VariableAnalysis.UnusedVariable
+			'isShell'       => true,
+			'bootstrapUrl'  => admin_url( 'admin-ajax.php?action=press_this_bootstrap' ),
+			'postId'        => 0,
+			'title'         => '',
+			'content'       => '',
+			'images'        => array(),
+			'embeds'        => array(),
+			'sourceUrl'     => '',
+			'siteName'      => html_entity_decode( get_bloginfo( 'name', 'display' ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ),
+			'siteUrl'       => home_url( '/' ),
+			'adminUrl'      => $this->get_site_link_url(),
+			'postFormats'   => array(),
+			'categories'    => array(),
+			'isRTL'         => is_rtl(),
+			'timezone'      => wp_timezone_string(),
+			'allowedBlocks' => $this->get_allowed_blocks(),
+			'serviceWorker' => press_this_get_service_worker_settings(),
+		);
+
+		ob_start();
+		include __DIR__ . '/includes/app-shell.php';
+		$html = ob_get_clean();
+
+		$GLOBALS['wp_scripts'] = $scripts; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		$GLOBALS['wp_styles']  = $styles; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		remove_filter( 'nonce_life', $nonce_life, PHP_INT_MAX );
+		wp_set_current_user( $user_id );
+		$_COOKIE = $cookies;
+
+		if ( $switched ) {
+			restore_previous_locale();
+		}
+
+		return $html;
 	}
 
 	/**

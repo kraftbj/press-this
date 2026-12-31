@@ -146,6 +146,91 @@ class Test_Press_This_Plugin_Functions extends BaseTestCase {
 	}
 
 	/**
+	 * The app shell is stored on the device, so it must not hold anything personal.
+	 */
+	public function test_app_shell_has_no_user_data() {
+		$user_id = wp_insert_user(
+			array(
+				'user_login' => 'shell_user_name',
+				'user_pass'  => 'password',
+				'user_email' => 'shell_user@example.com',
+				'role'       => 'editor',
+			)
+		);
+		wp_set_current_user( $user_id );
+		$nonce = wp_create_nonce( 'wp_rest' );
+		$shell = press_this_get_app_shell();
+
+		$this->assertStringContainsString( '"isShell":true', $shell['html'] );
+		$this->assertStringContainsString( 'id="press-this-app"', $shell['html'] );
+		$this->assertStringNotContainsString( $nonce, $shell['html'] );
+		$this->assertStringNotContainsString( 'shell_user', $shell['html'] );
+		$this->assertStringNotContainsString( 'restNonce', $shell['html'] );
+		$this->assertSame( $user_id, get_current_user_id(), 'The user should be restored.' );
+		$this->assertSame( $nonce, wp_create_nonce( 'wp_rest' ), 'Nonces should be back to normal.' );
+	}
+
+	/**
+	 * The service worker needs every file the app shell loads.
+	 */
+	public function test_app_shell_lists_its_assets() {
+		$shell = press_this_get_app_shell();
+
+		$this->assertNotEmpty( preg_grep( '#/wp-includes/js/dist/block-editor#', $shell['assets'] ) );
+		$this->assertNotEmpty( preg_grep( '#\.css#', $shell['assets'] ) );
+		foreach ( $shell['assets'] as $url ) {
+			$this->assertStringStartsWith( 'http', $url );
+			$this->assertStringNotContainsString( '&#038;', $url );
+		}
+	}
+
+	/**
+	 * Blocks from plugins need scripts that the app shell doesn't load.
+	 */
+	public function test_app_shell_is_off_with_custom_blocks() {
+		$add_block = function ( $blocks ) {
+			$blocks[] = 'my-plugin/block';
+			return $blocks;
+		};
+
+		$this->assertTrue( press_this_is_instant_launch_enabled() );
+
+		add_filter( 'press_this_allowed_blocks', $add_block );
+		$enabled = press_this_is_instant_launch_enabled();
+		$script  = press_this_get_service_worker_script();
+		remove_filter( 'press_this_allowed_blocks', $add_block );
+
+		$this->assertFalse( $enabled );
+		$this->assertStringContainsString( '"shell":null', $script );
+	}
+
+	/**
+	 * Files on another host can't be stored reliably.
+	 */
+	public function test_app_shell_is_off_with_files_on_another_host() {
+		$use_cdn = function ( $src ) {
+			return str_replace( home_url(), 'https://cdn.example.net', $src );
+		};
+
+		add_filter( 'script_loader_src', $use_cdn );
+		$shell = press_this_get_app_shell();
+		remove_filter( 'script_loader_src', $use_cdn );
+
+		$this->assertNull( $shell );
+	}
+
+	/**
+	 * The app shell can be turned off with a filter.
+	 */
+	public function test_instant_launch_filter() {
+		add_filter( 'press_this_enable_instant_launch', '__return_false' );
+		$shell = press_this_get_app_shell();
+		remove_filter( 'press_this_enable_instant_launch', '__return_false' );
+
+		$this->assertNull( $shell );
+	}
+
+	/**
 	 * Test the service worker removes itself when web app support is disabled.
 	 */
 	public function test_service_worker_script_unregisters_when_disabled() {

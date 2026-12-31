@@ -112,6 +112,16 @@ Control whether Press This can be installed as a web app. Enabled by default. Wh
 add_filter( 'press_this_enable_web_app', '__return_false' );
 ```
 
+### press_this_enable_instant_launch
+
+Control whether the installed web app opens from a copy of the editor stored on the device. The copy has no post or user data. The app requests that from the site once it is open, and saving is unavailable until it arrives.
+
+Enabled by default, unless `press_this_allowed_blocks` allows blocks from outside core or the editor's files come from another host. The `admin_enqueue_scripts`, `admin_print_scripts`, `admin_head` and `admin_footer` hooks don't run in the stored copy, so turn this off if a plugin uses them to extend Press This.
+
+```php
+add_filter( 'press_this_enable_instant_launch', '__return_false' );
+```
+
 ### press_this_web_app_name
 
 Change the name of the installed web app. By default the full name is "Press This: Site Name" and the home screen label (`$context` of `short`) is the site name, so copies installed from different sites can be told apart.

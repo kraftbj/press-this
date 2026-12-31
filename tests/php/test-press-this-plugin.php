@@ -515,4 +515,24 @@ class Test_WP_Press_This_Plugin extends BaseTestCase {
 		$this->assertArrayHasKey( 'custom_data', $data );
 		$this->assertEquals( 'added_by_filter', $data['custom_data'] );
 	}
+
+	/**
+	 * An app opened from the app shell gets a draft and the shared page's data.
+	 */
+	public function test_get_app_data_creates_draft_for_shared_page() {
+		$data = $this->plugin->get_app_data(
+			array(
+				'u' => 'https://example.com/story',
+				't' => 'A story',
+			),
+			false
+		);
+
+		$this->assertGreaterThan( 0, $data['postId'] );
+		$this->assertSame( 'auto-draft', get_post_status( $data['postId'] ) );
+		$this->assertSame( 'https://example.com/story', $data['sourceUrl'] );
+		$this->assertStringContainsString( 'A story', $data['title'] );
+		$this->assertNotFalse( wp_verify_nonce( $data['restNonce'], 'wp_rest' ) );
+		$this->assertArrayNotHasKey( 'isShell', $data );
+	}
 }

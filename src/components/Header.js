@@ -210,6 +210,7 @@ function isFutureDate( dateString, tz ) {
  * @param {(result: Object) => void}                   props.onScrapeComplete      Callback when scraping completes.
  * @param {(status: string, options?: Object) => void} props.onSave                Callback for save operations (status, options).
  * @param {boolean}                                    props.isSaving              Whether a save operation is in progress.
+ * @param {boolean}                                    props.isReady               Whether the site has responded, so that the post can be saved.
  * @param {string}                                     props.publishLabel          Label for the publish button.
  * @param {() => void}                                 props.onUndo                Undo callback.
  * @param {() => void}                                 props.onRedo                Redo callback.
@@ -242,6 +243,7 @@ export default function Header( {
 	onScrapeComplete,
 	onSave,
 	isSaving = false,
+	isReady = true,
 	publishLabel = __( 'Publish', 'press-this' ),
 	onUndo,
 	onRedo,
@@ -593,7 +595,7 @@ export default function Header( {
 						<Button
 							variant="tertiary"
 							onClick={ handleSaveDraft }
-							disabled={ isSaving }
+							disabled={ isSaving || ! isReady }
 							className="press-this-header__save-draft"
 						>
 							{ __( 'Save Draft', 'press-this' ) }
@@ -601,11 +603,13 @@ export default function Header( {
 						<Button
 							variant="primary"
 							onClick={ handlePublish }
-							disabled={ isSaving }
+							disabled={ isSaving || ! isReady }
 							isBusy={ isSaving }
 							className="press-this-header__publish"
 						>
-							{ publishLabel }
+							{ isReady
+								? publishLabel
+								: __( 'Publish', 'press-this' ) }
 						</Button>
 						<div ref={ moreMenuRef }>
 							<DropdownMenu
@@ -617,6 +621,7 @@ export default function Header( {
 									<>
 										<MenuGroup>
 											<MenuItem
+												disabled={ ! isReady }
 												onClick={ () => {
 													handleContinueInEditor();
 													onClose();
@@ -704,7 +709,7 @@ export default function Header( {
 									<Button
 										variant="primary"
 										onClick={ handleScheduleConfirm }
-										disabled={ isSaving }
+										disabled={ isSaving || ! isReady }
 										isBusy={ isSaving }
 										className="press-this-header__schedule-confirm"
 									>
