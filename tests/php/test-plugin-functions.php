@@ -62,6 +62,8 @@ class Test_Press_This_Plugin_Functions extends BaseTestCase {
 		parent::tear_down();
 		remove_all_filters( 'press_this_enable_url_proxy' );
 		remove_all_filters( 'press_this_enable_web_app' );
+		remove_all_filters( 'press_this_web_app_name' );
+		remove_all_filters( 'pre_option_blogname' );
 		remove_all_filters( 'press_this_sideload_allowed_types' );
 		remove_all_filters( 'press_this_sideload_max_size' );
 		press_this_http_request_context( false );
@@ -87,6 +89,44 @@ class Test_Press_This_Plugin_Functions extends BaseTestCase {
 	public function test_proxy_enabled_via_filter() {
 		add_filter( 'press_this_enable_url_proxy', '__return_true' );
 		$this->assertTrue( press_this_is_proxy_enabled() );
+	}
+
+	/**
+	 * Test the web app name includes the site name.
+	 */
+	public function test_web_app_name() {
+		$site_name = 'Tom &amp; Jerry';
+		add_filter(
+			'pre_option_blogname',
+			function () use ( &$site_name ) {
+				return $site_name;
+			}
+		);
+
+		$manifest = press_this_rest_manifest()->get_data();
+		$this->assertSame( 'Press This: Tom & Jerry', $manifest['name'] );
+		$this->assertSame( 'Tom & Jerry', $manifest['short_name'] );
+
+		$site_name = '';
+		$this->assertSame( 'Press This', press_this_get_web_app_name() );
+		$this->assertSame( 'Press This', press_this_get_web_app_name( 'short' ) );
+	}
+
+	/**
+	 * Test the web app name can be filtered.
+	 */
+	public function test_web_app_name_filter() {
+		add_filter(
+			'press_this_web_app_name',
+			function ( $name, $context ) {
+				return 'short' === $context ? 'Mine' : $name;
+			},
+			10,
+			2
+		);
+
+		$this->assertSame( 'Mine', press_this_get_web_app_name( 'short' ) );
+		$this->assertStringStartsWith( 'Press This', press_this_get_web_app_name() );
 	}
 
 	/**

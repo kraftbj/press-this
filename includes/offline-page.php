@@ -19,7 +19,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	<meta charset="utf-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1">
 	<meta name="theme-color" content="#2271b1">
-	<title><?php esc_html_e( 'Press This', 'press-this' ); ?></title>
+	<title><?php echo esc_html( press_this_get_web_app_name() ); ?></title>
 	<style>
 		body { margin: 0; padding: 20vh 24px 24px; background: #fff; color: #1e1e1e; font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
 		main { max-width: 420px; margin: 0 auto; }

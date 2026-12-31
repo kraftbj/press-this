@@ -112,6 +112,16 @@ Control whether Press This can be installed as a web app. Enabled by default. Wh
 add_filter( 'press_this_enable_web_app', '__return_false' );
 ```
 
+### press_this_web_app_name
+
+Change the name of the installed web app. By default the full name is "Press This: Site Name" and the home screen label (`$context` of `short`) is the site name, so copies installed from different sites can be told apart.
+
+```php
+add_filter( 'press_this_web_app_name', function( $name, $context ) {
+    return 'short' === $context ? 'My Blog' : $name;
+}, 10, 2 );
+```
+
 ## Preserved Hooks
 
 All existing hooks from Press This 1.x continue to work:

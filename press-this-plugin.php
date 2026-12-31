@@ -1025,6 +1025,43 @@ function press_this_is_web_app_enabled() {
 }
 
 /**
+ * Get the name of the installed web app.
+ *
+ * Includes the site name, so that copies installed from different sites can be
+ * told apart. The short name is only the site name, because home screens cut
+ * labels off after about a dozen characters.
+ *
+ * @since NEXT
+ *
+ * @param string $context Optional. 'full' for the full name, or 'short' for the
+ *                        home screen label. Default 'full'.
+ * @return string Web app name.
+ */
+function press_this_get_web_app_name( $context = 'full' ) {
+	$site_name = trim( html_entity_decode( get_bloginfo( 'name', 'display' ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ) );
+
+	if ( '' === $site_name ) {
+		$name = __( 'Press This', 'press-this' );
+	} elseif ( 'short' === $context ) {
+		$name = $site_name;
+	} else {
+		/* translators: %s: Site name. */
+		$name = sprintf( __( 'Press This: %s', 'press-this' ), $site_name );
+	}
+
+	/**
+	 * Filters the name of the installed web app.
+	 *
+	 * @since NEXT
+	 *
+	 * @param string $name    Web app name.
+	 * @param string $context 'full' for the full name, or 'short' for the home
+	 *                        screen label.
+	 */
+	return (string) apply_filters( 'press_this_web_app_name', $name, $context );
+}
+
+/**
  * Get the URL of the web app's service worker.
  *
  * Served through admin-ajax.php because a service worker can only control
@@ -1113,8 +1150,8 @@ function press_this_rest_manifest() {
 	$start_url = admin_url( 'press-this.php' );
 
 	$manifest = array(
-		'name'             => __( 'Press This', 'press-this' ),
-		'short_name'       => __( 'Press This', 'press-this' ),
+		'name'             => press_this_get_web_app_name(),
+		'short_name'       => press_this_get_web_app_name( 'short' ),
 		'start_url'        => $start_url,
 		'scope'            => admin_url( '/' ),
 		'display'          => 'standalone',

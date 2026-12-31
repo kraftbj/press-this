@@ -118,6 +118,16 @@ Turn off installing Press This as a web app on phones and desktops. Enabled by d
 add_filter( 'press_this_enable_web_app', '__return_false' );
 `
 
+**press_this_web_app_name**
+
+Change the name of the installed web app. By default the full name is "Press This: Site Name" and the home screen label is the site name.
+
+`
+add_filter( 'press_this_web_app_name', function( $name, $context ) {
+    return 'short' === $context ? 'My Blog' : $name;
+}, 10, 2 );
+`
+
 = Preserved Hooks from 1.x =
 
 All existing hooks continue to work:

@@ -1686,7 +1686,7 @@ class WP_Press_This_Plugin {
 	<meta name="mobile-web-app-capable" content="yes">
 	<meta name="apple-mobile-web-app-capable" content="yes">
 	<meta name="apple-mobile-web-app-status-bar-style" content="default">
-	<meta name="apple-mobile-web-app-title" content="<?php echo esc_attr__( 'Press This', 'press-this' ); ?>">
+	<meta name="apple-mobile-web-app-title" content="<?php echo esc_attr( press_this_get_web_app_name( 'short' ) ); ?>">
 	<link rel="manifest" href="<?php echo esc_url( rest_url( 'press-this/v1/manifest' ) ); ?>">
 		<?php endif; ?>
 	<meta name="theme-color" content="#2271b1">
