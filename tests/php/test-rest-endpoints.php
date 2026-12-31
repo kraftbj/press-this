@@ -93,6 +93,8 @@ class Test_Press_This_REST_Endpoints extends BaseTestCase {
 	 */
 	public function tear_down() {
 		parent::tear_down();
+		remove_all_filters( 'press_this_enable_web_app' );
+		$GLOBALS['wp_rest_server'] = null;
 		remove_all_filters( 'press_this_enable_url_proxy' );
 		remove_all_filters( 'press_this_save_post' );
 		remove_all_filters( 'press_this_save_redirect' );
@@ -100,9 +102,10 @@ class Test_Press_This_REST_Endpoints extends BaseTestCase {
 	}
 
 	/**
-	 * Test that all 5 REST routes are registered.
+	 * Test that all 5 REST routes are registered when web app support is enabled.
 	 */
 	public function test_routes_are_registered() {
+		add_filter( 'press_this_enable_web_app', '__return_true' );
 		do_action( 'rest_api_init' );
 
 		$server = rest_get_server();
@@ -519,9 +522,22 @@ class Test_Press_This_REST_Endpoints extends BaseTestCase {
 	}
 
 	/**
+	 * Test manifest route is not registered by default.
+	 */
+	public function test_manifest_route_not_registered_by_default() {
+		$GLOBALS['wp_rest_server'] = null;
+
+		$routes = rest_get_server()->get_routes();
+
+		$this->assertArrayNotHasKey( '/press-this/v1/manifest', $routes );
+		$this->assertArrayHasKey( '/press-this/v1/save', $routes, 'Other routes should still be registered' );
+	}
+
+	/**
 	 * Test manifest route uses GET method.
 	 */
 	public function test_manifest_route_uses_get_method() {
+		add_filter( 'press_this_enable_web_app', '__return_true' );
 		do_action( 'rest_api_init' );
 		$server = rest_get_server();
 		$routes = $server->get_routes();
@@ -577,6 +593,7 @@ class Test_Press_This_REST_Endpoints extends BaseTestCase {
 	 * Test manifest is publicly accessible (no auth required).
 	 */
 	public function test_manifest_is_publicly_accessible() {
+		add_filter( 'press_this_enable_web_app', '__return_true' );
 		wp_set_current_user( 0 );
 
 		do_action( 'rest_api_init' );

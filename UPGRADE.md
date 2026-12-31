@@ -104,6 +104,14 @@ add_filter( 'press_this_post_format_suggestion', function( $suggested_format, $d
 - Selected text over 50 characters suggests "quote" format
 - URL-only content (no images/embeds) suggests "link" format
 
+### press_this_enable_web_app
+
+Allow Press This to be installed as a web app. Disabled by default. When enabled, the editor page includes the web app meta tags and manifest link, and the `press-this/v1/manifest` REST route is registered.
+
+```php
+add_filter( 'press_this_enable_web_app', '__return_true' );
+```
+
 ## Preserved Hooks
 
 All existing hooks from Press This 1.x continue to work:

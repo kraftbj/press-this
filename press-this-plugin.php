@@ -145,16 +145,18 @@ function wp_ajax_press_this_plugin_add_category() {
  * @since 2.0.1
  */
 function press_this_register_rest_routes() {
-	// Web App Manifest for Add to Home Screen / PWA support.
-	register_rest_route(
-		'press-this/v1',
-		'/manifest',
-		array(
-			'methods'             => WP_REST_Server::READABLE,
-			'callback'            => 'press_this_rest_manifest',
-			'permission_callback' => '__return_true',
-		)
-	);
+	// Web App Manifest for Add to Home Screen / PWA support. Off by default.
+	if ( press_this_is_web_app_enabled() ) {
+		register_rest_route(
+			'press-this/v1',
+			'/manifest',
+			array(
+				'methods'             => WP_REST_Server::READABLE,
+				'callback'            => 'press_this_rest_manifest',
+				'permission_callback' => '__return_true',
+			)
+		);
+	}
 
 	// URL scraping endpoint for Direct Access Mode.
 	register_rest_route(
@@ -991,6 +993,30 @@ function press_this_is_proxy_enabled() {
 	 * @param bool $enabled Whether the proxy is enabled. Default false.
 	 */
 	return apply_filters( 'press_this_enable_url_proxy', false );
+}
+
+/**
+ * Check if Press This can be installed as a web app.
+ *
+ * Disabled by default. Site owners can enable it via the
+ * 'press_this_enable_web_app' filter.
+ *
+ * @since NEXT
+ *
+ * @return bool True if web app support is enabled, false otherwise.
+ */
+function press_this_is_web_app_enabled() {
+	/**
+	 * Filters whether Press This can be installed as a web app.
+	 *
+	 * When enabled, the editor page outputs the web app meta tags and manifest
+	 * link, and the manifest REST route is registered.
+	 *
+	 * @since NEXT
+	 *
+	 * @param bool $enabled Whether web app support is enabled. Default false.
+	 */
+	return (bool) apply_filters( 'press_this_enable_web_app', false );
 }
 
 /**

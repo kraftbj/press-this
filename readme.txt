@@ -110,6 +110,14 @@ The `$data` array contains scraped content including:
 - `_meta` - Meta tag data
 - `_jsonld` - JSON-LD structured data
 
+**press_this_enable_web_app**
+
+Allow Press This to be installed as a web app on phones and desktops. Disabled by default.
+
+`
+add_filter( 'press_this_enable_web_app', '__return_true' );
+`
+
 = Preserved Hooks from 1.x =
 
 All existing hooks continue to work:
