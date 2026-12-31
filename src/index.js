@@ -18,6 +18,7 @@ import domReady from '@wordpress/dom-ready';
  * Internal dependencies
  */
 import App from './App';
+import { syncServiceWorker } from './utils';
 import './styles/main.scss';
 
 /**
@@ -34,4 +35,6 @@ domReady( () => {
 			</StrictMode>
 		);
 	}
+
+	syncServiceWorker( window.pressThisData?.serviceWorker );
 } );

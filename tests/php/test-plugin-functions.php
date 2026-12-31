@@ -61,6 +61,7 @@ class Test_Press_This_Plugin_Functions extends BaseTestCase {
 	public function tear_down() {
 		parent::tear_down();
 		remove_all_filters( 'press_this_enable_url_proxy' );
+		remove_all_filters( 'press_this_enable_web_app' );
 		remove_all_filters( 'press_this_sideload_allowed_types' );
 		remove_all_filters( 'press_this_sideload_max_size' );
 		press_this_http_request_context( false );
@@ -86,6 +87,34 @@ class Test_Press_This_Plugin_Functions extends BaseTestCase {
 	public function test_proxy_enabled_via_filter() {
 		add_filter( 'press_this_enable_url_proxy', '__return_true' );
 		$this->assertTrue( press_this_is_proxy_enabled() );
+	}
+
+	/**
+	 * Test the service worker script carries its settings and is stable.
+	 */
+	public function test_service_worker_script() {
+		$script = press_this_get_service_worker_script();
+
+		$this->assertSame( 1, preg_match( '/^const pressThisWorker = (\{.*\});$/m', $script, $matches ) );
+
+		$config = json_decode( $matches[1], true );
+
+		$this->assertSame( wp_parse_url( admin_url( 'press-this.php' ), PHP_URL_PATH ), $config['path'] );
+		$this->assertStringContainsString( 'id="retry"', $config['offlineHtml'] );
+		$this->assertStringContainsString( "addEventListener( 'fetch'", $script );
+		$this->assertSame( $script, press_this_get_service_worker_script(), 'A changing script would reinstall on every check.' );
+	}
+
+	/**
+	 * Test the service worker removes itself when web app support is disabled.
+	 */
+	public function test_service_worker_script_unregisters_when_disabled() {
+		add_filter( 'press_this_enable_web_app', '__return_false' );
+
+		$script = press_this_get_service_worker_script();
+
+		$this->assertStringContainsString( 'self.registration.unregister()', $script );
+		$this->assertStringNotContainsString( "'fetch'", $script );
 	}
 
 	/**

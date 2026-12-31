@@ -93,6 +93,8 @@ class Test_Press_This_REST_Endpoints extends BaseTestCase {
 	 */
 	public function tear_down() {
 		parent::tear_down();
+		remove_all_filters( 'press_this_enable_web_app' );
+		$GLOBALS['wp_rest_server'] = null;
 		remove_all_filters( 'press_this_enable_url_proxy' );
 		remove_all_filters( 'press_this_save_post' );
 		remove_all_filters( 'press_this_save_redirect' );
@@ -516,6 +518,19 @@ class Test_Press_This_REST_Endpoints extends BaseTestCase {
 		$response = press_this_rest_sideload_image( $request );
 
 		$this->assertInstanceOf( 'WP_Error', $response );
+	}
+
+	/**
+	 * Test manifest route is not registered when web app support is disabled.
+	 */
+	public function test_manifest_route_not_registered_when_web_app_disabled() {
+		add_filter( 'press_this_enable_web_app', '__return_false' );
+		$GLOBALS['wp_rest_server'] = null;
+
+		$routes = rest_get_server()->get_routes();
+
+		$this->assertArrayNotHasKey( '/press-this/v1/manifest', $routes );
+		$this->assertArrayHasKey( '/press-this/v1/save', $routes, 'Other routes should still be registered' );
 	}
 
 	/**

@@ -82,6 +82,7 @@ class Test_WP_Press_This_Plugin extends BaseTestCase {
 		}
 
 		parent::tear_down();
+		remove_all_filters( 'press_this_enable_web_app' );
 		$_POST = array();
 		$_GET  = array();
 	}
@@ -323,6 +324,64 @@ class Test_WP_Press_This_Plugin extends BaseTestCase {
 		$this->assertIsArray( $data, 'pressThisData should decode to an array.' );
 
 		return $data;
+	}
+
+	/**
+	 * Helper: capture the start of html() output, through the page title.
+	 *
+	 * html() can throw later on in the WorDBless environment (see
+	 * get_press_this_data_from_html()), but the head markup is already output.
+	 *
+	 * @return string Head markup.
+	 */
+	private function get_head_markup_from_html() {
+		$previous_method           = isset( $_SERVER['REQUEST_METHOD'] ) ? $_SERVER['REQUEST_METHOD'] : null;
+		$_SERVER['REQUEST_METHOD'] = 'GET';
+
+		ob_start();
+		try {
+			$this->plugin->html();
+		} catch ( \Throwable $e ) {
+			unset( $e );
+		}
+		$html = ob_get_clean();
+
+		if ( null === $previous_method ) {
+			unset( $_SERVER['REQUEST_METHOD'] );
+		} else {
+			$_SERVER['REQUEST_METHOD'] = $previous_method;
+		}
+
+		$this->assertStringContainsString( '</title>', $html, 'html() should output the page head.' );
+
+		return strstr( $html, '</title>', true );
+	}
+
+	/**
+	 * Test: the editor page is not offered as a web app when the filter turns it off.
+	 *
+	 * @covers WP_Press_This_Plugin::html
+	 */
+	public function test_html_omits_web_app_tags_when_disabled() {
+		add_filter( 'press_this_enable_web_app', '__return_false' );
+
+		$head = $this->get_head_markup_from_html();
+
+		$this->assertStringNotContainsString( 'rel="manifest"', $head );
+		$this->assertStringNotContainsString( 'web-app', $head );
+	}
+
+	/**
+	 * Test: the web app tags are output by default.
+	 *
+	 * @covers WP_Press_This_Plugin::html
+	 */
+	public function test_html_outputs_web_app_tags_by_default() {
+		$head = $this->get_head_markup_from_html();
+
+		$this->assertStringContainsString( 'rel="manifest"', $head );
+		$this->assertStringContainsString( 'name="mobile-web-app-capable"', $head );
+		$this->assertStringContainsString( 'name="apple-mobile-web-app-capable"', $head );
 	}
 
 	/**

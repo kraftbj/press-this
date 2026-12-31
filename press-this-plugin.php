@@ -86,6 +86,10 @@ if ( ! press_this_is_compatible() ) {
 add_action( 'wp_ajax_press-this-plugin-save-post', 'wp_ajax_press_this_plugin_save_post' );
 add_action( 'wp_ajax_press-this-plugin-add-category', 'wp_ajax_press_this_plugin_add_category' );
 
+// Serve the web app's service worker. Browsers also check it for updates when logged out.
+add_action( 'wp_ajax_press_this_service_worker', 'press_this_ajax_service_worker' );
+add_action( 'wp_ajax_nopriv_press_this_service_worker', 'press_this_ajax_service_worker' );
+
 // Register REST API routes.
 add_action( 'rest_api_init', 'press_this_register_rest_routes' );
 
@@ -146,15 +150,17 @@ function wp_ajax_press_this_plugin_add_category() {
  */
 function press_this_register_rest_routes() {
 	// Web App Manifest for Add to Home Screen / PWA support.
-	register_rest_route(
-		'press-this/v1',
-		'/manifest',
-		array(
-			'methods'             => WP_REST_Server::READABLE,
-			'callback'            => 'press_this_rest_manifest',
-			'permission_callback' => '__return_true',
-		)
-	);
+	if ( press_this_is_web_app_enabled() ) {
+		register_rest_route(
+			'press-this/v1',
+			'/manifest',
+			array(
+				'methods'             => WP_REST_Server::READABLE,
+				'callback'            => 'press_this_rest_manifest',
+				'permission_callback' => '__return_true',
+			)
+		);
+	}
 
 	// URL scraping endpoint for Direct Access Mode.
 	register_rest_route(
@@ -991,6 +997,102 @@ function press_this_is_proxy_enabled() {
 	 * @param bool $enabled Whether the proxy is enabled. Default false.
 	 */
 	return apply_filters( 'press_this_enable_url_proxy', false );
+}
+
+/**
+ * Check if Press This can be installed as a web app.
+ *
+ * Enabled by default. Site owners can disable it via the
+ * 'press_this_enable_web_app' filter.
+ *
+ * @since NEXT
+ *
+ * @return bool True if web app support is enabled, false otherwise.
+ */
+function press_this_is_web_app_enabled() {
+	/**
+	 * Filters whether Press This can be installed as a web app.
+	 *
+	 * When disabled, the editor page leaves out the web app meta tags and
+	 * manifest link, the manifest REST route is not registered, and copies that
+	 * are already installed remove their service worker.
+	 *
+	 * @since NEXT
+	 *
+	 * @param bool $enabled Whether web app support is enabled. Default true.
+	 */
+	return (bool) apply_filters( 'press_this_enable_web_app', true );
+}
+
+/**
+ * Get the URL of the web app's service worker.
+ *
+ * Served through admin-ajax.php because a service worker can only control
+ * pages below its own path, and the editor lives in wp-admin.
+ *
+ * @since NEXT
+ *
+ * @return string Service worker URL.
+ */
+function press_this_get_service_worker_url() {
+	return admin_url( 'admin-ajax.php?action=press_this_service_worker' );
+}
+
+/**
+ * Get the path the web app's service worker applies to.
+ *
+ * @since NEXT
+ *
+ * @return string Path of the Press This page.
+ */
+function press_this_get_service_worker_scope() {
+	return (string) wp_parse_url( admin_url( 'press-this.php' ), PHP_URL_PATH );
+}
+
+/**
+ * Get the source of the web app's service worker.
+ *
+ * Browsers reinstall the worker whenever this changes, so it must be the same
+ * on every request.
+ *
+ * @since NEXT
+ *
+ * @return string JavaScript source.
+ */
+function press_this_get_service_worker_script() {
+	if ( ! press_this_is_web_app_enabled() ) {
+		// Replaces a worker that is already installed with one that removes itself.
+		return "self.addEventListener( 'install', () => self.skipWaiting() );\n"
+			. "self.addEventListener( 'activate', ( event ) => event.waitUntil( self.registration.unregister() ) );\n";
+	}
+
+	ob_start();
+	include __DIR__ . '/includes/offline-page.php';
+	$offline_html = ob_get_clean();
+
+	$config = array(
+		'path'        => press_this_get_service_worker_scope(),
+		'timeout'     => 8000,
+		'offlineHtml' => $offline_html,
+	);
+
+	return 'const pressThisWorker = ' . wp_json_encode( $config ) . ";\n"
+		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Local file.
+		. file_get_contents( __DIR__ . '/assets/service-worker.js' );
+}
+
+/**
+ * Ajax handler that serves the web app's service worker.
+ *
+ * @since NEXT
+ */
+function press_this_ajax_service_worker() {
+	if ( ! headers_sent() ) {
+		header( 'Content-Type: text/javascript; charset=utf-8' );
+	}
+
+	echo press_this_get_service_worker_script(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- JavaScript source.
+	wp_die( '', '', array( 'response' => 200 ) );
 }
 
 /**
